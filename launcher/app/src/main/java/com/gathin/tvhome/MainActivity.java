@@ -90,6 +90,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * tvOS style home: black, a pinned dock row, an app grid, and one glass highlight that springs between tiles.
@@ -3395,10 +3396,25 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 return true;
             }
-            return context.startService(i) != null;
+            return startWithColdFallback(() -> context.startService(i),
+                    () -> context.startForegroundService(i)) != null;
         } catch (Exception e) {
             Toast.makeText(context, R.string.not_available, Toast.LENGTH_SHORT).show();
             return false;
+        }
+    }
+
+    /**
+     * A panel service that calls startForeground in onCreate (Hisense InputsUIService) is refused a plain
+     * startService while its process is down, with an IllegalStateException; once the remote has opened it
+     * once the process is warm and startService works. Only that refusal retries with startForegroundService,
+     * so a panel that answers startService is started exactly as before. null still means "no such service".
+     */
+    static <T> T startWithColdFallback(Supplier<T> plain, Supplier<T> foreground) {
+        try {
+            return plain.get();
+        } catch (IllegalStateException coldStartRefused) {
+            return foreground.get();
         }
     }
 
